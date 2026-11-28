@@ -11794,4 +11794,47 @@ function showAiActions(actions) {
   try { new MutationObserver(() => { clearTimeout(run.t); run.t = setTimeout(run, 200); }).observe(document.body, { childList: true, subtree: true }); } catch (e) { /* ignoré */ }
 })();
 </script>
+  <script>
+/* ELNOVIA : changer son mot de passe depuis Plus → Mon compte */
+(function () {
+  if (window.__mdpV1) return; window.__mdpV1 = true;
+  function build() {
+    const card = document.getElementById('accountSection');
+    if (!card || document.getElementById('pwBox')) return;
+    const box = document.createElement('div'); box.id = 'pwBox'; box.style.cssText = 'margin:14px 0 4px';
+    const toggle = document.createElement('button'); toggle.type = 'button'; toggle.textContent = '🔑 Changer mon mot de passe';
+    toggle.style.cssText = 'background:transparent;color:#c4b5ff;border:1px solid #35415e;width:100%';
+    const form = document.createElement('div'); form.style.cssText = 'display:none;margin-top:10px';
+    const mk = ph => { const i = document.createElement('input'); i.type = 'password'; i.placeholder = ph; i.autocomplete = 'new-password'; i.style.cssText = 'width:100%;padding:14px;border-radius:10px;background:#0b1224;color:#fff;border:1px solid #35415e;margin-bottom:8px;font-size:16px'; return i; };
+    const a = mk('Nouveau mot de passe (8 caractères minimum)'), b = mk('Retape le nouveau mot de passe');
+    const eye = document.createElement('label'); eye.style.cssText = 'display:flex;gap:8px;align-items:center;font-size:14px;color:#a9b3cf;margin:4px 0 10px';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; eye.append(cb, 'Afficher ce que je tape');
+    cb.addEventListener('change', () => { a.type = b.type = cb.checked ? 'text' : 'password'; });
+    const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Enregistrer'; ok.style.cssText = 'width:100%';
+    const msg = document.createElement('p'); msg.className = 'muted'; msg.style.margin = '8px 0 0';
+    form.append(a, b, eye, ok, msg);
+    box.append(toggle, form);
+    const h = card.querySelector('button'); (h ? h : card.lastElementChild).before(box);
+    toggle.addEventListener('click', () => { form.style.display = form.style.display === 'none' ? 'block' : 'none'; });
+    ok.addEventListener('click', async () => {
+      msg.style.color = '';
+      if (a.value.length < 8) { msg.textContent = 'Le mot de passe doit faire au moins 8 caractères.'; return; }
+      if (a.value !== b.value) { msg.textContent = 'Les deux mots de passe ne sont pas identiques.'; return; }
+      ok.disabled = true; msg.textContent = 'Enregistrement…';
+      try {
+        const { error } = await supabaseClient.auth.updateUser({ password: a.value });
+        if (error) throw error;
+        msg.textContent = '✅ Mot de passe changé. Utilise-le à ta prochaine connexion.';
+        a.value = b.value = '';
+      } catch (e) {
+        console.error(e);
+        msg.textContent = 'Impossible de le changer : ' + (e.message || 'réessaie') + '.';
+      }
+      ok.disabled = false;
+    });
+  }
+  build();
+  try { new MutationObserver(() => { clearTimeout(build.t); build.t = setTimeout(build, 200); }).observe(document.body, { childList: true, subtree: true }); } catch (e) { /* ignoré */ }
+})();
+</script>
  </body></html>
