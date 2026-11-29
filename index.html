@@ -11837,4 +11837,88 @@ function showAiActions(actions) {
   try { new MutationObserver(() => { clearTimeout(build.t); build.t = setTimeout(build, 200); }).observe(document.body, { childList: true, subtree: true }); } catch (e) { /* ignoré */ }
 })();
 </script>
+                                                                 <script>
+/* ELNOVIA : importer un relevé en PDF ou en photo (lu par Nova), en plus du CSV */
+(function () {
+  if (window.__bankV2) return; window.__bankV2 = true;
+  const MAX_FILES = 6, MAX_TOTAL = 9 * 1024 * 1024;
+
+  function readB64(file) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result).split(',')[1]);
+      r.onerror = () => rej(r.error); r.readAsDataURL(file);
+    });
+  }
+  function imgToJpeg(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), im = new Image();
+      im.onload = () => {
+        const sc = Math.min(1, 2200 / Math.max(im.width, im.height));
+        const c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+      };
+      im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('image')); };
+      im.src = url;
+    });
+  }
+  const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+  const isImg = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name);
+  const fmtDate = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
+
+  function setup() {
+    const card = document.getElementById('bankSection'); if (!card) return;
+    const input = card.querySelector('input[type=file]'); if (!input || input.dataset.v2) return;
+    input.dataset.v2 = '1';
+    input.accept = '.csv,.txt,text/csv,.pdf,application/pdf,image/*';
+    input.multiple = true;
+    const intro = card.querySelector('p.muted');
+    if (intro) intro.textContent = 'Choisis ton relevé bancaire : un PDF, une ou plusieurs photos (une par page), ou un fichier CSV. Nova le lit et tu vérifies avant d’ajouter. Tes identifiants bancaires ne passent jamais par ELNOVIA.';
+    const msgs = card.querySelectorAll('p.muted'); const msg = msgs[msgs.length - 1];
+
+    input.addEventListener('change', async ev => {
+      const files = Array.from(input.files || []);
+      if (!files.length) return;
+      if (files.length === 1 && /\.csv$|\.txt$/i.test(files[0].name)) return;           // CSV : traitement habituel
+      if (files.length === 1 && files[0].name === 'releve-nova.csv') return;               // résultat de la lecture IA
+      ev.stopImmediatePropagation(); ev.preventDefault();
+      if (!files.every(f => isPdf(f) || isImg(f))) { msg.textContent = 'Formats acceptés : PDF, photo ou CSV.'; input.value = ''; return; }
+      if (files.length > MAX_FILES) { msg.textContent = 'Maximum ' + MAX_FILES + ' fichiers à la fois.'; input.value = ''; return; }
+      if (files.reduce((t, f) => t + f.size, 0) > 40 * 1024 * 1024) { msg.textContent = 'Fichiers trop lourds.'; input.value = ''; return; }
+      msg.textContent = '🔎 Nova lit ton relevé… cela peut prendre 30 secondes à 1 minute.';
+      try {
+        const out = []; let total = 0;
+        for (const f of files) {
+          let mime, base64;
+          if (isPdf(f)) { mime = 'application/pdf'; base64 = await readB64(f); }
+          else { mime = 'image/jpeg'; base64 = await imgToJpeg(f); }
+          total += base64.length; out.push({ mime, base64 });
+        }
+        if (total > MAX_TOTAL * 1.33) { msg.textContent = 'Fichiers trop lourds : envoie moins de pages à la fois.'; input.value = ''; return; }
+        const { data, error } = await supabaseClient.functions.invoke('life-statement', { body: { files: out } });
+        if (error) {
+          let m = 'Impossible de lire le relevé.';
+          try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (e) { /* ignoré */ }
+          msg.textContent = m; input.value = ''; return;
+        }
+        if (!data || data.readable === false || !(data.transactions || []).length) {
+          msg.textContent = 'Je n’ai pas réussi à lire des opérations. Essaie avec un PDF de ta banque ou une photo plus nette.'; input.value = ''; return;
+        }
+        const q = s => '"' + String(s).replace(/"/g, '""') + '"';
+        const csv = 'Date;Libellé;Montant\n' + data.transactions.map(t => fmtDate(t.date) + ';' + q(t.label) + ';' + String(t.amount).replace('.', ',')).join('\n');
+        const dt = new DataTransfer(); dt.items.add(new File([csv], 'releve-nova.csv', { type: 'text/csv' }));
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      } catch (e) {
+        console.error(e); msg.textContent = 'Impossible de lire le relevé.'; input.value = '';
+      }
+    }, true);
+  }
+  setup();
+  try { new MutationObserver(() => { clearTimeout(setup.t); setup.t = setTimeout(setup, 200); }).observe(document.body, { childList: true, subtree: true }); } catch (e) { /* ignoré */ }
+  setTimeout(setup, 1200);
+})();
+</script>
  </body></html>
