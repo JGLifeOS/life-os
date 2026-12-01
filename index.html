@@ -12278,4 +12278,40 @@ function showAiActions(actions) {
   document.head.appendChild(st);
 })();
 </script>
+  <script>
+// Le bouton de date des tâches devient un mini-calendrier qui affiche le vrai jour de la tâche (tape dessus pour la décaler)
+(function () {
+  if (window.__compactV3) return; window.__compactV3 = 1;
+  const st = document.createElement('style');
+  st.textContent = `
+    #taskList .task button.t-move[data-day]{display:flex !important;flex-direction:column !important;align-items:stretch !important;justify-content:flex-start !important;width:32px !important;min-width:32px !important;height:34px !important;padding:0 !important;border:1px solid #4b5680 !important;border-radius:7px !important;background:#1b2540 !important;overflow:hidden !important;font-size:0 !important}
+    #taskList .task button.t-move[data-day]::before{content:attr(data-mon) !important;display:block !important;background:#ef4444 !important;color:#fff !important;font-size:8px !important;font-weight:800 !important;line-height:11px !important;height:11px !important;letter-spacing:.4px;text-align:center;flex:0 0 auto}
+    #taskList .task button.t-move[data-day]::after{content:attr(data-day);display:block;color:#f7f8ff;font-size:15px;font-weight:800;line-height:21px;height:21px;text-align:center;flex:0 0 auto}
+    #taskList .task button.t-move[data-day].nodate{border-style:dashed !important}
+    #taskList .task button.t-move[data-day].nodate::before{background:#6d5bd0 !important}
+    #taskList .task button.t-move[data-day].nodate::after{color:#a78bfa;font-size:17px}
+  `;
+  document.head.appendChild(st);
+  const MON = ['JAN', 'FÉV', 'MARS', 'AVR', 'MAI', 'JUIN', 'JUIL', 'AOÛT', 'SEPT', 'OCT', 'NOV', 'DÉC'];
+  function badge() {
+    try {
+      const l = document.getElementById('taskList'); if (!l || typeof tasks === 'undefined') return;
+      let k = 0;
+      Array.from(l.querySelectorAll(':scope > .task')).forEach(row => {
+        const label = (row.querySelector('span') || {}).textContent || '';
+        let t = null;
+        for (let j = k; j < tasks.length; j++) { if (tasks[j].title && label.indexOf(tasks[j].title) === 0) { t = tasks[j]; k = j + 1; break; } }
+        const b = row.querySelector('.t-move'); if (!b || !t) return;
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t.due_date ? String(t.due_date) : '');
+        const day = m ? String(parseInt(m[3], 10)) : '＋', mon = m ? MON[parseInt(m[2], 10) - 1] : 'DATE';
+        if (b.dataset.day !== day) b.dataset.day = day;
+        if (b.dataset.mon !== mon) b.dataset.mon = mon;
+        b.classList.toggle('nodate', !m);
+        b.title = m ? 'Date : ' + m[3] + '/' + m[2] + ' — toucher pour décaler' : 'Choisir une date';
+      });
+    } catch (e) { console.error(e); }
+  }
+  setInterval(badge, 700); badge();
+})();
+</script>
  </body></html>
