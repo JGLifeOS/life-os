@@ -12005,4 +12005,108 @@ function showAiActions(actions) {
   setInterval(decorate, 1500);
 })();
 </script>
+      <script>
+/* ELNOVIA : « Dernières dépenses » avec choix du mois */
+(function () {
+  if (window.__expMonth) return; window.__expMonth = true;
+  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const pad = n => String(n).padStart(2, '0');
+  const eur = n => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const label = ym => MOIS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  const st = document.createElement('style');
+  st.textContent = `
+    #finMonthPanel{margin:4px 0 10px}
+    #finMonthPanel select{width:100%;box-sizing:border-box;font:inherit}
+    #finMonthPanel .em-sum{color:#a9b3cf;font-size:13px;margin:8px 0 2px}
+    #finMonthPanel .em-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #1f2945;font-size:14px}
+    #finMonthPanel .em-d{flex:none;width:44px;color:#8390b3;font-size:12px}
+    #finMonthPanel .em-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #finMonthPanel .em-l small{display:block;color:#8390b3;font-size:11px}
+    #finMonthPanel .em-a{flex:none;font-weight:700;white-space:nowrap}
+    #finMonthPanel .em-x{flex:none;background:none;border:0;color:#8390b3;font-size:15px;width:auto;margin:0;padding:6px 4px}
+    #finMonthPanel .em-x.sure{color:#ff6b6b;font-weight:700;font-size:12px}
+    #finMonthPanel .em-empty{color:#8390b3;font-size:13px;padding:10px 0}
+    details#finListFold.em-other > div:not(#finMonthPanel){display:none !important}
+    details#finListFold[style*="none"],details#finListFold.fp-hide{display:block !important}
+  `;
+  document.head.appendChild(st);
+
+  let uid = null, months = null, curYm = null, loaded = false;
+  async function getUid() { if (uid) return uid; try { const { data } = await supabaseClient.auth.getUser(); uid = data && data.user && data.user.id; } catch (e) { /* ignoré */ } return uid; }
+
+  function build(fold) {
+    if (document.getElementById('finMonthPanel')) return;
+    const now = new Date(); curYm = now.getFullYear() + '-' + pad(now.getMonth() + 1);
+    const panel = el('div'); panel.id = 'finMonthPanel';
+    const sel = el('select'); sel.setAttribute('aria-label', 'Choisir le mois');
+    const sum = el('p', 'em-sum'); const list = el('div');
+    panel.append(sel, sum, list);
+    const sm = fold.querySelector('summary'); sm.after(panel);
+    function fillOptions(extra) {
+      const set = new Set([curYm]);
+      for (let i = 1; i <= 5; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); set.add(d.getFullYear() + '-' + pad(d.getMonth() + 1)); }
+      (extra || []).forEach(m => set.add(m));
+      const keep = sel.value || curYm;
+      sel.textContent = '';
+      [...set].sort().reverse().forEach(m => { const o = el('option', null, (m === curYm ? 'Ce mois-ci · ' : '') + label(m)); o.value = m; sel.appendChild(o); });
+      sel.value = set.has(keep) ? keep : curYm;
+    }
+    fillOptions();
+
+    async function showMonth() {
+      const ym = sel.value;
+      if (ym === curYm) { fold.classList.remove('em-other'); list.textContent = ''; const bx = fold.querySelector(':scope > div:not(#finMonthPanel)'); sum.textContent = bx && bx.querySelector('.task') ? '' : 'Aucune dépense ce mois-ci.'; return; }
+      fold.classList.add('em-other');
+      list.textContent = ''; sum.textContent = 'Chargement…';
+      const u = await getUid(); if (!u) { sum.textContent = 'Connecte-toi d’abord.'; return; }
+      const y = +ym.slice(0, 4), m = +ym.slice(5, 7);
+      const from = ym + '-01', to = (m === 12 ? (y + 1) + '-01' : y + '-' + pad(m + 1)) + '-01';
+      const { data, error } = await supabaseClient.from('expenses').select('id,label,amount,category,spent_on')
+        .eq('user_id', u).gte('spent_on', from).lt('spent_on', to).order('spent_on', { ascending: false }).limit(1000);
+      if (sel.value !== ym) return;
+      if (error) { console.error(error); sum.textContent = 'Impossible de charger ce mois.'; return; }
+      render(data || [], ym);
+    }
+    function render(rows, ym) {
+      list.textContent = '';
+      const total = rows.reduce((t, r) => t + Number(r.amount || 0), 0);
+      sum.textContent = rows.length ? label(ym).replace(/^./, c => c.toUpperCase()) + ' · ' + rows.length + ' dépense' + (rows.length > 1 ? 's' : '') + ' · ' + eur(total) : '';
+      if (!rows.length) { list.appendChild(el('div', 'em-empty', 'Aucune dépense en ' + label(ym) + '.')); return; }
+      rows.forEach(r => {
+        const row = el('div', 'em-row');
+        row.appendChild(el('div', 'em-d', String(r.spent_on).slice(8, 10) + '/' + String(r.spent_on).slice(5, 7)));
+        const l = el('div', 'em-l', r.label || '—'); if (r.category) l.appendChild(el('small', null, r.category)); row.appendChild(l);
+        row.appendChild(el('div', 'em-a', eur(Number(r.amount || 0))));
+        const x = el('button', 'em-x', '🗑'); x.type = 'button'; x.setAttribute('aria-label', 'Supprimer');
+        let t = null;
+        x.addEventListener('click', async () => {
+          if (!x.classList.contains('sure')) { x.classList.add('sure'); x.textContent = 'Sûr ?'; clearTimeout(t); t = setTimeout(() => { x.classList.remove('sure'); x.textContent = '🗑'; }, 4000); return; }
+          const { error } = await supabaseClient.from('expenses').delete().eq('id', r.id);
+          if (error) { console.error(error); x.textContent = '⚠️'; return; }
+          rows = rows.filter(z => z.id !== r.id); render(rows, ym);
+        });
+        row.appendChild(x); list.appendChild(row);
+      });
+    }
+    sel.addEventListener('change', showMonth);
+    async function loadMonths() {
+      const u = await getUid(); if (!u) return;
+      try {
+        const { data } = await supabaseClient.from('expenses').select('spent_on').eq('user_id', u).order('spent_on', { ascending: false }).limit(5000);
+        const ms = [...new Set((data || []).map(r => String(r.spent_on).slice(0, 7)))];
+        fillOptions(ms);
+      } catch (e) { /* ignoré */ }
+    }
+    fold.addEventListener('toggle', () => { if (fold.open) { loadMonths(); showMonth(); } });
+  }
+
+  function run() { const f = document.getElementById('finListFold'); if (f) build(f); }
+  run();
+  let sched = false;
+  try { new MutationObserver(() => { if (sched) return; sched = true; setTimeout(() => { sched = false; run(); }, 300); }).observe(document.body, { childList: true, subtree: true }); } catch (e) { /* ignoré */ }
+  setInterval(run, 2000);
+})();
+</script>
  </body></html>
