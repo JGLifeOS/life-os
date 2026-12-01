@@ -11921,4 +11921,88 @@ function showAiActions(actions) {
   setTimeout(setup, 1200);
 })();
 </script>
+                                                                 <script>
+/* ELNOVIA : une note sur chaque point d'un projet (touche « Faire les cartons » → écris ta note) */
+(function () {
+  if (window.__projV3) return; window.__projV3 = true;
+  const st = document.createElement('style');
+  st.textContent = `
+    #projCard .pj-t > span{cursor:pointer}
+    #projCard .pj-note-ic{margin-left:6px;font-size:13px}
+    #projCard .pj-notepv{margin:-2px 0 6px 28px;color:#a9b3cf;font-size:12.5px;font-style:italic;white-space:pre-wrap;cursor:pointer}
+    #projCard .pj-ned{margin:2px 0 10px 28px}
+    #projCard .pj-ned textarea{display:block;width:100%;box-sizing:border-box;min-height:84px;resize:vertical;font:inherit;margin:0 0 6px}
+    #projCard .pj-ned .pj-nrow{display:flex;gap:8px;align-items:center}
+    #projCard .pj-ned button{margin:0;width:auto;padding:8px 16px}
+    #projCard .pj-ned .pj-nst{color:#8390b3;font-size:12px}
+  `;
+  document.head.appendChild(st);
+
+  let projects = [], tasks = [], busy = false;
+  async function fetchData() {
+    const p = await supabaseClient.from('projects').select('id,title').eq('status', 'active').limit(60);
+    const t = await supabaseClient.from('tasks').select('id,title,note,project_id').limit(2000);
+    projects = (p && p.data) || [];
+    tasks = ((t && t.data) || []).filter(x => x.project_id);
+  }
+  const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+  async function decorate() {
+    const card = document.getElementById('projCard'); if (!card || busy) return;
+    const boxes = Array.from(card.querySelectorAll('.pj-p')).filter(b => b.querySelector('.pj-body'));
+    const todo = boxes.some(b => Array.from(b.querySelectorAll('.pj-t')).some(r => !r.dataset.note));
+    if (!todo) return;
+    busy = true;
+    try {
+      await fetchData();
+      boxes.forEach(box => {
+        const tiNode = box.querySelector('.pj-ti'); if (!tiNode || !tiNode.firstChild) return;
+        const title = tiNode.firstChild.textContent;
+        const pr = projects.find(x => x.title === title) || projects.find(x => title && x.title && x.title.slice(0, 100) === title);
+        if (!pr) return;
+        const mine = tasks.filter(x => x.project_id === pr.id);
+        const seen = {};
+        Array.from(box.querySelectorAll('.pj-t')).forEach(row => {
+          if (row.dataset.note) return;
+          const sp = row.querySelector('span'); if (!sp || !sp.firstChild) return;
+          const tt = sp.firstChild.textContent;
+          const n = (seen[tt] = (seen[tt] || 0) + 1);
+          const t = mine.filter(x => x.title === tt)[n - 1]; if (!t) return;
+          row.dataset.note = '1';
+          const wrap = row.parentElement;
+          const ic = document.createElement('span'); ic.className = 'pj-note-ic'; ic.textContent = '📝'; ic.style.display = t.note ? '' : 'none'; sp.appendChild(ic);
+          const pv = document.createElement('div'); pv.className = 'pj-notepv';
+          const paintPv = () => { pv.textContent = t.note ? cut(t.note, 140) : ''; pv.style.display = t.note ? '' : 'none'; ic.style.display = 'none'; };
+          paintPv(); wrap.appendChild(pv);
+          let ed = null;
+          function toggle() {
+            if (ed) { ed.remove(); ed = null; return; }
+            ed = document.createElement('div'); ed.className = 'pj-ned';
+            const ta = document.createElement('textarea'); ta.maxLength = 1000; ta.placeholder = 'Ta note : idées, adresses, numéros, ce qu’il reste à faire…'; ta.value = t.note || '';
+            const r = document.createElement('div'); r.className = 'pj-nrow';
+            const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Enregistrer';
+            const stt = document.createElement('span'); stt.className = 'pj-nst';
+            ok.addEventListener('click', async () => {
+              ok.disabled = true; stt.textContent = '…';
+              const v = ta.value.trim();
+              const { error } = await supabaseClient.from('tasks').update({ note: v || null }).eq('id', t.id);
+              ok.disabled = false;
+              if (error) { console.error(error); stt.textContent = '⚠️ Impossible d’enregistrer (la base n’est pas prête ?)'; return; }
+              t.note = v || null; paintPv(); stt.textContent = '✅ Enregistré';
+            });
+            r.append(ok, stt); ed.append(ta, r); wrap.insertBefore(ed, pv.nextSibling); ta.focus();
+          }
+          sp.addEventListener('click', toggle);
+          pv.addEventListener('click', toggle);
+        });
+      });
+    } catch (e) { console.error(e); }
+    busy = false;
+  }
+  decorate();
+  let sched = false;
+  try { new MutationObserver(() => { if (sched) return; sched = true; setTimeout(() => { sched = false; decorate(); }, 300); }).observe(document.body, { childList: true, subtree: true }); } catch (e) { /* ignoré */ }
+  setInterval(decorate, 1500);
+})();
+</script>
  </body></html>
