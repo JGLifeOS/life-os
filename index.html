@@ -12255,4 +12255,27 @@ function showAiActions(actions) {
   document.head.appendChild(st);
 })();
 </script>
+                                                                 <script>
+// Affichage compact : moins de lignes pour les textes, boutons d'action plus petits (tout ELNOVIA)
+(function () {
+  if (window.__compactV1) return; window.__compactV1 = 1;
+  const st = document.createElement('style');
+  st.textContent = `
+    section.card{padding:14px !important;margin:10px 0 !important}
+    section.card h2{font-size:18px !important}
+    .task{gap:8px !important;padding:8px 0 !important}
+    .task > input[type=checkbox]{width:20px !important;height:20px !important;flex:0 0 auto !important;margin:0 !important}
+    .task > span,#taskList .task > span{flex:1 1 0 !important;min-width:0 !important;font-size:15px !important;line-height:1.25 !important}
+    .task > button,#taskList .task .ghost,#taskList .task .delete,#todayCard .task .ghost{flex:0 0 auto !important;padding:4px 5px !important;font-size:15px !important;min-width:26px !important;line-height:1.2 !important;border-radius:8px !important}
+    .task > button:not(.t-move):not(.ghost):not(.delete){padding:4px 9px !important;font-size:14px !important}
+    #taskList .task button.t-move{font-size:0 !important;width:26px !important;min-width:26px !important;padding:4px 0 !important;text-align:center}
+    #taskList .task button.t-move::before{content:'↷';font-size:19px;line-height:1.1;color:#a78bfa;display:block}
+    #taskList .task > button.ghost[aria-label*=calendrier]{display:none !important}
+    #taskList .task{gap:6px !important}
+    .doc-row .ghost{padding:5px 8px !important;font-size:13px !important}
+    .eln-dup,.eln-micicon{padding:7px 12px !important}
+  `;
+  document.head.appendChild(st);
+})();
+</script>
  </body></html>
